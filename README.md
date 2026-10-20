@@ -65,7 +65,7 @@ Open http://localhost:8501 in your browser.
 
 ## Updating the Workbook
 
-Replace Depop.xlsx with an updated workbook that retains
+Add .xlsx file to base directory with an updated workbook that retains
 the Sales worksheet and the expected column names.
 
 Required columns:
