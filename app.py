@@ -1,3 +1,4 @@
+import pandas as pd
 
 from pathlib import Path
 
@@ -75,7 +76,7 @@ st.subheader("Business Overview")
 
 kpis = calculate_kpis(df)
 
-k1, k2, k3, k4, k5 = st.columns(5)
+k1, k2, k3, k4, k5, k6 = st.columns(6)
 
 k1.metric(
     "Records",
@@ -88,13 +89,22 @@ k2.metric(
 )
 
 k3.metric(
+    "Average Income",
+    (
+        f"${kpis['average_income']:,.2f}"
+        if pd.notna(kpis["average_income"])
+        else "—"
+    ),
+)
+
+k4.metric(
     "Total Profit",
     f"${kpis['profit']:,.2f}",
 )
 
 average_profit = kpis["average_profit"]
 
-k4.metric(
+k5.metric(
     "Average Profit",
     (
         f"${average_profit:,.2f}"
@@ -106,7 +116,7 @@ k4.metric(
 
 margin = kpis["profit_margin"]
 
-k5.metric(
+k6.metric(
     "Profit Margin",
     f"{margin:.1f}%"
     if margin == margin
@@ -190,6 +200,7 @@ with st.expander("Metric Definitions and Data Notes"):
         """
         - **Income:** Sum of the workbook's Income column.
         - **Profit:** Sum of the workbook's Profit column.
+        - **Average income:** Average of the Income column.
         - **Average profit:** Average of the Profit column.
         - **Profit margin:** Total profit divided by total income.
         - **Acquisition cost:** Sum of the Acq. Cost column.

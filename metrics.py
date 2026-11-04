@@ -14,6 +14,8 @@ def calculate_kpis(df: pd.DataFrame) -> dict:
 
     average_profit = df["Profit"].mean()
 
+    average_income = df["Income"].mean()
+
     profit_margin = (
         profit / income * 100
         if pd.notna(income) and income != 0
@@ -30,6 +32,7 @@ def calculate_kpis(df: pd.DataFrame) -> dict:
         "records": len(df),
         "income": income,
         "profit": profit,
+        "average_income": average_income,
         "average_profit": average_profit,
         "profit_margin": profit_margin,
         "acquisition_cost": acquisition_cost,
