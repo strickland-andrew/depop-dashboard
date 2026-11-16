@@ -21,7 +21,8 @@ CATEGORICAL_COLUMNS = [
     "Date Est.",
     "Tagged Size",
     "Method",
-    "State"
+    "State",
+    "Acq. From",
 ]
 
 @st.cache_data

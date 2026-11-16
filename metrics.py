@@ -149,3 +149,43 @@ def time_to_sell_by_category(
     )
 
     return result
+
+def acquisition_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """Summarize inventory and sales performance by acquisition source."""
+
+    required_columns = {
+        "Acq. From",
+        "Sale Date",
+        "Acq. Cost",
+        "Income",
+        "Profit",
+        "Time to Sell",
+    }
+
+    if not required_columns.issubset(df.columns):
+        return pd.DataFrame()
+
+    result = (
+        df.groupby("Acq. From", dropna=False)
+        .agg(
+            Items=("Acq. From", "size"),
+            Items_Sold=("Sale Date", "count"),
+            Acquisition_Cost=("Acq. Cost", "sum"),
+            Income=("Income", "sum"),
+            Profit=("Profit", "sum"),
+            Average_Income=("Income", "mean"),
+            Average_Profit=("Profit", "mean"),
+            Average_Days_To_Sell=("Time to Sell", "mean"),
+        )
+        .reset_index()
+    )
+
+    result["Sell_Through_Rate"] = (
+        result["Items_Sold"] / result["Items"] * 100
+    )
+
+    result["Return_on_Cost"] = (
+        result["Profit"] / result["Acquisition_Cost"] * 100
+    ).where(result["Acquisition_Cost"] != 0)
+
+    return result.sort_values("Profit", ascending=False)

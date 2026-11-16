@@ -1,6 +1,7 @@
 import pandas as pd
 
 from pathlib import Path
+from PIL import Image
 
 import streamlit as st
 
@@ -11,19 +12,21 @@ from metrics import calculate_kpis
 from charts.overview import show_overview
 from charts.geography import show_geography
 from charts.products import show_products
-
+from charts.acquisition import show_acquisition
 
 # --------------------------------------------------
 # PAGE SETUP
 # --------------------------------------------------
 
+img = Image.open("gus_bus_vtg_logo.jpg")
+
 st.set_page_config(
     page_title="Depop Sales Dashboard",
-    page_icon="📊",
+    page_icon=img,
     layout="wide",
 )
 
-st.title("📊 Depop Sales Dashboard")
+st.title("Gus Bus Vintage")
 st.caption(
     "Monitor sales performance, profitability, "
     "geography, and inventory."
@@ -47,6 +50,8 @@ except Exception as error:
 # --------------------------------------------------
 
 st.sidebar.subheader("Inventory Options")
+
+st.sidebar.image(image=img)
 
 sold_only = st.sidebar.toggle(
     "Sold items only",
@@ -140,11 +145,12 @@ st.caption(
 # DASHBOARD NAVIGATION
 # --------------------------------------------------
 
-overview_tab, geography_tab, products_tab, data_tab = st.tabs(
+overview_tab, geography_tab, products_tab, acquisition_tab, data_tab = st.tabs(
     [
         "Overview",
         "Sales by State",
         "Product Insights",
+        "Acquisition Analysis",
         "Data Explorer",
     ]
 )
@@ -164,6 +170,9 @@ with geography_tab:
 with products_tab:
     show_products(df)
 
+# Acquisition analysis
+with acquisition_tab:
+    show_acquisition(df)
 
 # Raw data and CSV export
 with data_tab:

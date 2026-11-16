@@ -8,6 +8,7 @@ FILTER_COLUMNS = [
     ("Method", "Sales method"),
     ("Date Est.", "Estimated era"),
     ("Tagged Size", "Tagged size"),
+    ("Acq. From", "Aquisition source"),
 ]
 
 def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
