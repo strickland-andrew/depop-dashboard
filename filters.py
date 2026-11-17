@@ -33,20 +33,72 @@ def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
             break
 
     if date_column:
-        dates = filtered[date_column].dropna()
+        dates = pd.to_datetime(
+            filtered[date_column],
+            errors="coerce"
+        ).dropna()
 
         min_date = dates.min().date()
         max_date = dates.max().date()
+        today = pd.Timestamp.today().date()
 
-        selected_range = st.sidebar.date_input(
-            f"Date Range ({date_column})",
-            value=(min_date, max_date),
-            min_value=min_date,
-            max_value=max_date,
-            key="date_filter"
+        st.sidebar.subheader("Date Filters")
+
+        # Quick date presets
+        date_preset = st.sidebar.selectbox(
+            "Quick Date Selection",
+            [
+                "All Dates",
+                "Last 7 Days",
+                "Last 14 Days",
+                "Last 30 Days",
+                "Month to Date",
+                "Custom Range"
+            ],
+            index=0,
+            key="date_preset"
         )
 
-        if(
+        # Calculate preset date ranges
+        if date_preset == "Last 7 Days":
+            preset_start = today - pd.Timedelta(days=6)
+            preset_end = today
+
+        elif date_preset == "Last 14 Days":
+            preset_start = today - pd.Timedelta(days=13)
+            preset_end = today
+
+        elif date_preset == "Last 30 Days":
+            preset_start = today - pd.Timedelta(days=29)
+            preset_end = today
+
+        elif date_preset == "Month to Date":
+            preset_start = today.replace(day=1)
+            preset_end = today
+
+        else:
+            preset_start = min_date
+            preset_end = max_date
+
+        # Keep the date range within available dataset dates.
+        preset_start = max(preset_start, min_date)
+        preset_end = min(preset_end, max_date)
+
+        if preset_start > preset_end:
+            preset_start = max_date
+            preset_end = max_date
+
+        # Existing selectable calendar remains available.
+        selected_range = st.sidebar.date_input(
+            f"Date Range ({date_column})",
+            value=(preset_start, preset_end),
+            min_value=min_date,
+            max_value=max_date,
+            key=f"date_filter_{date_preset}"
+        )
+
+        # Apply selected calendar range
+        if (
             isinstance(selected_range, (tuple, list))
             and len(selected_range) == 2
         ):
@@ -57,13 +109,18 @@ def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
                 - pd.Timedelta(microseconds=1)
             )
 
-            # keep records w/ missing dates visible.
+            date_values = pd.to_datetime(
+                filtered[date_column],
+                errors="coerce"
+            )
+
             date_mask = (
-                filtered[date_column].between(start, end )
-                | filtered[date_column].isna()
+                date_values.between(start, end)
+                | date_values.isna()
             )
 
             filtered = filtered[date_mask]
+
 
     for column, label in FILTER_COLUMNS:
         if column not in filtered.columns:
