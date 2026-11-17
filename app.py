@@ -1,227 +1,99 @@
-import pandas as pd
-
 from pathlib import Path
+import pandas as pd
 from PIL import Image
-
 import streamlit as st
 
 from data_loader import load_data
 from filters import apply_filters
 from metrics import calculate_kpis
-
 from charts.overview import show_overview
 from charts.geography import show_geography
 from charts.products import show_products
 from charts.acquisition import show_acquisition
 
-# --------------------------------------------------
-# PAGE SETUP
-# --------------------------------------------------
-
 img = Image.open("gus_bus_vtg_logo.jpg")
-
-st.set_page_config(
-    page_title="Depop Sales Dashboard",
-    page_icon=img,
-    layout="wide",
-)
-
+st.set_page_config(page_title="Depop Sales Dashboard", page_icon=img, layout="wide")
 st.title("Gus Bus Vintage")
-st.caption(
-    "Monitor sales performance, profitability, "
-    "geography, and inventory."
-)
-
-
-# --------------------------------------------------
-# LOAD DATA
-# --------------------------------------------------
+st.caption("Monitor sales performance, profitability, geography, and inventory.")
 
 DATA_PATH = Path(__file__).parent / "Depop.xlsx"
-
 try:
-    df = load_data(DATA_PATH)
+    raw_df = load_data(DATA_PATH)
 except Exception as error:
     st.error(f"Unable to load sales data: {error}")
     st.stop()
 
-# --------------------------------------------------
-# SOLD TOGGLE BUTTON
-# --------------------------------------------------
-
 st.sidebar.subheader("Inventory Options")
-
 st.sidebar.image(image=img)
-
 sold_only = st.sidebar.toggle(
-    "Sold items only",
-    value=False,
-    help="When enabled, show only items with a recorded Sale Date."
+    "Sold items only", value=False,
+    help="When enabled, unsold inventory is excluded from both views.",
 )
+if sold_only and "Sale Date" in raw_df.columns:
+    raw_df = raw_df[raw_df["Sale Date"].notna()].copy()
 
-if sold_only:
-    if "Sale Date" not in df.columns:
-        st.error("The dataset does not contain a Sold Date column.")
-        st.stop()
-
-    df = df[df["Sale Date"].notna()].copy()
-
-# --------------------------------------------------
-# FILTER DATA
-# --------------------------------------------------
-
-df = apply_filters(df)
-
-
-# --------------------------------------------------
-# KEY PERFORMANCE INDICATORS
-# --------------------------------------------------
+sales_df, inventory_df, date_preset = apply_filters(raw_df)
 
 st.subheader("Business Overview")
-
-kpis = calculate_kpis(df)
-
+kpis = calculate_kpis(sales_df)
 k1, k2, k3, k4, k5, k6 = st.columns(6)
+k1.metric("Items Sold", f"{kpis['records']:,}")
+k2.metric("Total Income", f"${kpis['income']:,.2f}")
+k3.metric("Average Income", f"${kpis['average_income']:,.2f}" if pd.notna(kpis["average_income"]) else "—")
+k4.metric("Total Profit", f"${kpis['profit']:,.2f}")
+k5.metric("Average Profit", f"${kpis['average_profit']:,.2f}" if pd.notna(kpis["average_profit"]) else "—")
+k6.metric("Profit Margin", f"{kpis['profit_margin']:.1f}%" if pd.notna(kpis["profit_margin"]) else "—")
 
-k1.metric(
-    "Records",
-    f"{kpis['records']:,}",
-)
-
-k2.metric(
-    "Total Income",
-    f"${kpis['income']:,.2f}",
-)
-
-k3.metric(
-    "Average Income",
-    (
-        f"${kpis['average_income']:,.2f}"
-        if pd.notna(kpis["average_income"])
-        else "—"
-    ),
-)
-
-k4.metric(
-    "Total Profit",
-    f"${kpis['profit']:,.2f}",
-)
-
-average_profit = kpis["average_profit"]
-
-k5.metric(
-    "Average Profit",
-    (
-        f"${average_profit:,.2f}"
-        if kpis["records"] > 0
-        and average_profit == average_profit
-        else "—"
-    ),
-)
-
-margin = kpis["profit_margin"]
-
-k6.metric(
-    "Profit Margin",
-    f"{margin:.1f}%"
-    if margin == margin
-    else "—",
-)
-
+c1, c2 = st.columns(2)
+c1.metric("Inventory Listed in Period", f"{len(inventory_df):,}")
+c2.metric("Sold Items in Period", f"{len(sales_df):,}")
 st.caption(
-    f"Acquisition cost: "
-    f"${kpis['acquisition_cost']:,.2f}"
-    if kpis["acquisition_cost"] == kpis["acquisition_cost"]
-    else "Acquisition cost unavailable"
+    "Sales KPIs and geography use Sale Date. Inventory counts use Date Listed. "
+    "An unsold item's Date Listed is its inventory-entry date; it is not a sale date."
 )
-
-st.caption(
-    f"Records with a sale date: "
-    f"{kpis['sales_with_dates']:,}"
-)
-
-
-# --------------------------------------------------
-# DASHBOARD NAVIGATION
-# --------------------------------------------------
 
 overview_tab, geography_tab, products_tab, acquisition_tab, data_tab = st.tabs(
-    [
-        "Overview",
-        "Sales by State",
-        "Product Insights",
-        "Acquisition Analysis",
-        "Data Explorer",
-    ]
+    ["Overview", "Sales by State", "Product Insights", "Acquisition Analysis", "Data Explorer"]
 )
-
-
-# Overview charts
 with overview_tab:
-    show_overview(df)
-
-
-# Geographic report
+    show_overview(sales_df, date_preset)
 with geography_tab:
-    show_geography(df)
-
-
-# Product and inventory analysis
+    show_geography(sales_df)
 with products_tab:
-    show_products(df)
-
-# Acquisition analysis
+    show_products(sales_df, inventory_df)
 with acquisition_tab:
-    show_acquisition(df)
-
-# Raw data and CSV export
+    show_acquisition(inventory_df)
 with data_tab:
-    st.header("Filtered Sales Records")
-
-    st.write(
-        f"{len(df):,} records match the selected filters."
-    )
-
-    st.dataframe(
-        df,
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    csv_data = df.to_csv(
-        index=False
-    ).encode("utf-8")
-
-    st.download_button(
-        label="Download Filtered Records as CSV",
-        data=csv_data,
-        file_name="filtered_sales.csv",
-        mime="text/csv",
-    )
-
-
-# --------------------------------------------------
-# METRIC DEFINITIONS
-# --------------------------------------------------
+    st.header("Filtered Records")
+    sales_view, inventory_view = st.tabs(["Sales in Sale-Date Range", "Inventory in Listing-Date Range"])
+    with sales_view:
+        st.write(f"{len(sales_df):,} sold records match the selected Sale Date range.")
+        st.dataframe(sales_df, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download Sales Records CSV",
+            sales_df.to_csv(index=False).encode("utf-8"),
+            file_name="filtered_sales.csv", mime="text/csv",
+        )
+    with inventory_view:
+        st.write(f"{len(inventory_df):,} inventory records match the selected Date Listed range.")
+        st.dataframe(inventory_df, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download Inventory Records CSV",
+            inventory_df.to_csv(index=False).encode("utf-8"),
+            file_name="filtered_inventory.csv", mime="text/csv",
+        )
 
 with st.expander("Metric Definitions and Data Notes"):
     st.markdown(
         """
-        - **Income:** Sum of the workbook's Income column.
-        - **Profit:** Sum of the workbook's Profit column.
-        - **Average income:** Average of the Income column.
-        - **Average profit:** Average of the Profit column.
+        - **Income and Profit:** Sums from the workbook for sold items in the selected Sale Date range.
+        - **Average income/profit:** Averages of the workbook values for those sold items.
         - **Profit margin:** Total profit divided by total income.
-        - **Acquisition cost:** Sum of the Acq. Cost column.
-        - **State map:** Includes recognized two-letter US
-          state abbreviations only.
-        - **Time to sell:** Uses the existing Time to Sell column.
+        - **Inventory listed in period:** Items with Date Listed inside the selected range, including unsold items.
+        - **Sales trend:** Daily for Last 7/14/30 days and Month to date; monthly for All Dates or Custom Range.
+        - **Acquisition analysis:** Inventory cohort based on Date Listed; its sales figures are the recorded outcomes for those listed items.
+        - **Time to sell:** Uses the workbook's existing Time to Sell field and sold records only.
 
-        Financial values are taken directly from the workbook.
-        This dashboard does not recalculate item-level profit.
-
-        The sidebar date filter uses Sale Date when available,
-        otherwise Date Listed. Records with missing dates remain
-        included in the filtered data.
+        The dashboard does not overwrite Sale Date or infer that an unsold item has sold.
         """
     )

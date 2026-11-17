@@ -8,149 +8,124 @@ FILTER_COLUMNS = [
     ("Method", "Sales method"),
     ("Date Est.", "Estimated era"),
     ("Tagged Size", "Tagged size"),
-    ("Acq. From", "Aquisition source"),
+    ("Acq. From", "Acquisition source"),
 ]
 
-def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
-    """ Display sidebar filters and return filtered records """
+PRESETS = [
+    "Last 7 days",
+    "Last 14 days",
+    "Last 30 days",
+    "Month to date",
+    "All Dates",
+    "Custom Range",
+]
 
-    filtered = df.copy()
 
+def _preset_range(preset, min_date, max_date):
+    today = pd.Timestamp.today().normalize()
+    if preset == "Last 7 days":
+        start = today - pd.Timedelta(days=6)
+        end = today
+    elif preset == "Last 14 days":
+        start = today - pd.Timedelta(days=13)
+        end = today
+    elif preset == "Last 30 days":
+        start = today - pd.Timedelta(days=29)
+        end = today
+    elif preset == "Month to date":
+        start = today.replace(day=1)
+        end = today
+    else:
+        start, end = min_date, max_date
+
+    # Keep the widget's default inside its permitted data bounds.
+    start = max(start.date(), min_date)
+    end = min(end.date(), max_date)
+    if start > end:
+        start, end = min_date, max_date
+    return (start, end)
+
+
+def apply_filters(df: pd.DataFrame):
+    """Return independently date-filtered sales and inventory datasets."""
+
+    base = df.copy()
     st.sidebar.header("Dashboard Filters")
-    st.sidebar.caption(
-        "Selections update all dashboard sections"
-    )
+    st.sidebar.caption("Sales use Sale Date; inventory uses Date Listed.")
 
-    # Prefer sale date; fall back to listing date.
-    date_column = None
+    # Shared non-date filters are applied before splitting the datasets.
+    for column, label in FILTER_COLUMNS:
+        if column not in base.columns:
+            continue
+        options = sorted(base[column].dropna().astype(str).unique().tolist())
+        selected = st.sidebar.multiselect(
+            label, options, default=[], key=f"filter_{column}"
+        )
+        if selected:
+            base = base[base[column].astype(str).isin(selected)]
 
-    for candidate in ["Sale Date", "Date Listed"]:
-        if (
-            candidate in filtered.columns
-            and filtered[candidate].notna().any()
-        ):
-            date_column = candidate
-            break
+    available_dates = []
+    for col in ("Sale Date", "Date Listed"):
+        if col in base.columns:
+            available_dates.extend(base[col].dropna().tolist())
 
-    if date_column:
-        dates = pd.to_datetime(
-            filtered[date_column],
-            errors="coerce"
-        ).dropna()
+    if available_dates:
+        all_dates = pd.to_datetime(pd.Series(available_dates), errors="coerce").dropna()
+        min_date = all_dates.min().date()
+        max_date = all_dates.max().date()
 
-        min_date = dates.min().date()
-        max_date = dates.max().date()
-        today = pd.Timestamp.today().date()
-
-        st.sidebar.subheader("Date Filters")
-
-        # Quick date presets
-        date_preset = st.sidebar.selectbox(
-            "Quick Date Selection",
-            [
-                "All Dates",
-                "Last 7 Days",
-                "Last 14 Days",
-                "Last 30 Days",
-                "Month to Date",
-                "Custom Range"
-            ],
-            index=0,
-            key="date_preset"
+        preset = st.sidebar.selectbox(
+            "Date Preset",
+            PRESETS,
+            index=4,
+            key="date_preset",
         )
 
-        # Calculate preset date ranges
-        if date_preset == "Last 7 Days":
-            preset_start = today - pd.Timedelta(days=6)
-            preset_end = today
-
-        elif date_preset == "Last 14 Days":
-            preset_start = today - pd.Timedelta(days=13)
-            preset_end = today
-
-        elif date_preset == "Last 30 Days":
-            preset_start = today - pd.Timedelta(days=29)
-            preset_end = today
-
-        elif date_preset == "Month to Date":
-            preset_start = today.replace(day=1)
-            preset_end = today
-
-        else:
-            preset_start = min_date
-            preset_end = max_date
-
-        # Keep the date range within available dataset dates.
-        preset_start = max(preset_start, min_date)
-        preset_end = min(preset_end, max_date)
-
-        if preset_start > preset_end:
-            preset_start = max_date
-            preset_end = max_date
-
-        # Existing selectable calendar remains available.
+        default_range = _preset_range(preset, min_date, max_date)
         selected_range = st.sidebar.date_input(
-            f"Date Range ({date_column})",
-            value=(preset_start, preset_end),
+            "Date Range",
+            value=default_range,
             min_value=min_date,
             max_value=max_date,
-            key=f"date_filter_{date_preset}"
+            key=f"date_range_{preset.replace(' ', '_')}",
+            disabled=(preset == "All Dates"),
         )
 
-        # Apply selected calendar range
-        if (
-            isinstance(selected_range, (tuple, list))
-            and len(selected_range) == 2
-        ):
-            start = pd.Timestamp(selected_range[0])
-            end = (
-                pd.Timestamp(selected_range[1])
-                + pd.Timedelta(days=1)
-                - pd.Timedelta(microseconds=1)
-            )
+        if preset == "All Dates":
+            start_date, end_date = min_date, max_date
+        elif isinstance(selected_range, (tuple, list)) and len(selected_range) == 2:
+            start_date, end_date = selected_range
+        else:
+            start_date, end_date = default_range
 
-            date_values = pd.to_datetime(
-                filtered[date_column],
-                errors="coerce"
-            )
+        # If the user manually changes the calendar, treat it as a custom range.
+        if preset != "All Dates" and isinstance(selected_range, (tuple, list)) and len(selected_range) == 2:
+            if tuple(selected_range) != tuple(default_range):
+                preset_for_charts = "Custom Range"
+            else:
+                preset_for_charts = preset
+        else:
+            preset_for_charts = preset
 
-            date_mask = (
-                date_values.between(start, end)
-                | date_values.isna()
-            )
+        start = pd.Timestamp(start_date)
+        end = pd.Timestamp(end_date) + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
 
-            filtered = filtered[date_mask]
+        if "Sale Date" in base.columns:
+            sales = base[base["Sale Date"].between(start, end)].copy()
+        else:
+            sales = base.iloc[0:0].copy()
 
+        if "Date Listed" in base.columns:
+            inventory = base[base["Date Listed"].between(start, end)].copy()
+        else:
+            inventory = base.iloc[0:0].copy()
+    else:
+        preset_for_charts = "All Dates"
+        sales = base.iloc[0:0].copy()
+        inventory = base.copy()
 
-    for column, label in FILTER_COLUMNS:
-        if column not in filtered.columns:
-            continue
-
-        options = sorted(
-            filtered[column]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist()
-        )
-
-        selected = st.sidebar.multiselect(
-            label,
-            options,
-            default=[],
-            key=f"filter_{column}"
-        )
-
-        if selected:
-            filtered = filtered[
-                filtered[column].astype(str).isin(selected)
-            ]
-
-    if st.sidebar.button(
-        "Reset filters",
-        use_container_width=True,
-    ):
+    if st.sidebar.button("Reset filters", use_container_width=True):
         st.session_state.clear()
         st.rerun()
 
-    return filtered
+    return sales, inventory, preset_for_charts

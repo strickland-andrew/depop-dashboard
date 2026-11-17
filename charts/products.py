@@ -1,121 +1,59 @@
-
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from metrics import (
-    aggregate_sales,
-    top_items,
-    time_to_sell_by_category,
-)
+from metrics import aggregate_sales, time_to_sell_by_category, top_items
 
 
-def show_products(df: pd.DataFrame) -> None:
-    """Display product, brand, and inventory analysis."""
-
+def show_products(sales_df: pd.DataFrame, inventory_df: pd.DataFrame) -> None:
     st.header("Product and Inventory Insights")
-
     left, right = st.columns(2)
 
-    # Top brands by profit
     with left:
-        brands = aggregate_sales(df, "Brand")
-
+        brands = aggregate_sales(sales_df, "Brand")
         if not brands.empty:
-            brands = brands.sort_values(
-                "Profit",
-                ascending=False,
-            ).head(20)
-
-            # Horizontal bars make brand names easier to read.
-            brands = brands.sort_values("Profit")
-
+            brands = brands.sort_values("Profit", ascending=False).head(20).sort_values("Profit")
             fig = px.bar(
-                brands,
-                x="Profit",
-                y="Brand",
-                orientation="h",
-                hover_data=[
-                    "Income",
-                    "Items",
-                    "Average_Profit",
-                ],
-                title="Top 20 Brands by Profit",
+                brands, x="Profit", y="Brand", orientation="h",
+                hover_data=["Income", "Items", "Average_Profit"],
+                title="Top 20 Brands by Profit (Sold Items)",
             )
+            fig.update_layout(xaxis_title="Total Profit ($)", yaxis_title="Brand")
+            st.plotly_chart(fig, use_container_width=True)
 
-            fig.update_layout(
-                xaxis_title="Total Profit ($)",
-                yaxis_title="Brand",
-            )
-
-            st.plotly_chart(
-                fig,
-                use_container_width=True,
-            )
-
-    # Inventory records by estimated era
     with right:
-        if "Date Est." in df.columns:
+        if "Date Est." in inventory_df.columns and not inventory_df.empty:
             era_data = (
-                df.groupby("Date Est.", dropna=False)
-                .agg(
-                    Items=("Profit", "count"),
-                    Income=("Income", "sum"),
-                    Profit=("Profit", "sum"),
-                )
+                inventory_df.groupby("Date Est.", dropna=False)
+                .agg(Items=("Date Est.", "size"))
                 .reset_index()
             )
+            fig = px.pie(era_data, names="Date Est.", values="Items",
+                         hole=0.45, title="Inventory by Estimated Era")
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No inventory records are listed within this date range.")
 
-            if not era_data.empty:
-                fig = px.pie(
-                    era_data,
-                    names="Date Est.",
-                    values="Items",
-                    hole=0.45,
-                    title="Items by Estimated Era",
-                )
-
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True,
-                )
-
-    # Median days to sell by category
-    time_data = time_to_sell_by_category(df)
-
+    time_data = time_to_sell_by_category(sales_df)
     if not time_data.empty:
         fig = px.bar(
-            time_data,
-            x="Category",
-            y="Median_Days",
-            hover_data=[
-                "Items",
-                "Average_Profit",
-            ],
-            title="Median Days to Sell by Category",
+            time_data, x="Category", y="Median_Days",
+            hover_data=["Items", "Average_Profit"],
+            title="Median Days to Sell by Category (Sold Items)",
         )
+        fig.update_layout(xaxis_title="Category", yaxis_title="Median Days to Sell", xaxis_tickangle=-35)
+        st.plotly_chart(fig, use_container_width=True)
 
-        fig.update_layout(
-            xaxis_title="Category",
-            yaxis_title="Median Days to Sell",
-            xaxis_tickangle=-35,
-        )
-
-        st.plotly_chart(
-            fig,
-            use_container_width=True,
-        )
-
-    # Highest-profit items
-    st.subheader("Highest-Profit Items")
-
-    items = top_items(df, limit=25)
-
+    st.subheader("Highest-Profit Sold Items")
+    items = top_items(sales_df, limit=25)
     if items.empty:
-        st.info("No item-level profit data is available.")
+        st.info("No item-level profit data is available in this sales date range.")
     else:
-        st.dataframe(
-            items,
-            use_container_width=True,
-            hide_index=True,
-        )
+        st.dataframe(items, use_container_width=True, hide_index=True)
+
+    st.subheader("Inventory Added in Selected Listing-Date Range")
+    if inventory_df.empty:
+        st.info("No items have a Date Listed within this date range.")
+    else:
+        st.caption(f"{len(inventory_df):,} inventory records match the selected Date Listed range.")
+        st.dataframe(inventory_df, use_container_width=True, hide_index=True)
