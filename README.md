@@ -1,4 +1,4 @@
-![Gus Bus Vtg Logo](gus_bus_vtg_logo.png)
+<img src="gus_bus_vtg_logo.png" width="300">
 
 # Depop Sales Dashboard
 
